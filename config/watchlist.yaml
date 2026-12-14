@@ -1,0 +1,14 @@
+# Major releases only (see README). `packages` restricts monorepo tags like "langchain-core==1.0.0";
+# by default only tags without a package prefix (or with the repo name as prefix) are tracked.
+repos:
+  - {repo: langchain-ai/langchain, packages: [langchain, langchain-core]}
+  - {repo: langchain-ai/langgraph, packages: [langgraph]}
+  - {repo: google/adk-python}
+  - {repo: openai/openai-agents-python}
+  - {repo: pydantic/pydantic-ai}
+  - {repo: run-llama/llama_index}
+  - {repo: modelcontextprotocol/specification}
+  - {repo: vllm-project/vllm}
+  - {repo: ollama/ollama}
+  - {repo: huggingface/transformers}
+  - {repo: confident-ai/deepeval}

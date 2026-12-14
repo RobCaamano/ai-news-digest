@@ -1,0 +1,61 @@
+# kind: lab_blog | research_blog | paper | newsletter | community | cloud | github | search | models_hub
+# Feed-type sources are fetched generically; `handler` picks a special fetcher.
+sources:
+  # Lab news / product blogs
+  - {name: openai, kind: lab_blog, url: "https://openai.com/news/rss.xml", enabled: true, max_items: 20}
+  - {name: google_ai, kind: lab_blog, url: "https://blog.google/technology/ai/rss/", enabled: true, max_items: 15}
+  - {name: gemini_blog, kind: lab_blog, url: "https://blog.google/products/gemini/rss/", enabled: true, max_items: 15}
+  - {name: deepmind, kind: lab_blog, url: "https://deepmind.google/blog/rss.xml", enabled: true, max_items: 15}
+  # Labs with no feed: new /news/ URLs in their sitemap since the last run (first run = baseline)
+  - {name: anthropic, kind: lab_blog, handler: sitemap, url: "https://www.anthropic.com/sitemap.xml", prefix: "https://www.anthropic.com/news/", enabled: true, max_items: 10}
+  - {name: mistral, kind: lab_blog, handler: sitemap, url: "https://mistral.ai/sitemap-index.xml", prefix: "https://mistral.ai/news/", enabled: true, max_items: 10}
+
+  # Lab research blogs
+  - {name: google_research, kind: research_blog, url: "https://research.google/blog/rss/", enabled: true, max_items: 15}
+  - {name: microsoft_research, kind: research_blog, url: "https://www.microsoft.com/en-us/research/feed/", enabled: true, max_items: 15}
+  - {name: ai2, kind: research_blog, url: "https://allenai.org/rss.xml", enabled: true, max_items: 15}
+  - {name: apple_ml, kind: research_blog, url: "https://machinelearning.apple.com/rss.xml", enabled: true, max_items: 10}
+  - {name: nvidia_dev, kind: research_blog, url: "https://developer.nvidia.com/blog/feed", enabled: true, max_items: 15}
+
+  # Newsletters / blogs
+  - {name: simon_willison, kind: newsletter, url: "https://simonwillison.net/atom/everything/", enabled: true, max_items: 30}
+  # The author's own mirror: Substack returns 403 to GitHub Actions IPs.
+  - {name: import_ai, kind: newsletter, url: "https://jack-clark.net/feed/", enabled: true, max_items: 5}
+  - {name: hf_blog, kind: newsletter, url: "https://huggingface.co/blog/feed.xml", enabled: true, max_items: 15}
+
+  # Hugging Face APIs
+  - {name: hf_daily_papers, kind: paper, handler: hf_papers, url: "https://huggingface.co/api/daily_papers", enabled: true, max_items: 25}
+  - {name: hf_trending_models, kind: models_hub, handler: hf_trending, url: "https://huggingface.co/api/models?sort=trendingScore&limit=30&expand[]=createdAt&expand[]=likes&expand[]=downloads&expand[]=pipeline_tag", enabled: true, max_items: 30}
+  # New models from open-weight labs that have no RSS feed (DeepSeek, Mistral, Qwen, Meta, Moonshot, ...)
+  - name: hf_org_new_models
+    kind: models_hub
+    handler: hf_orgs
+    url: "https://huggingface.co/api/models?author={org}&sort=createdAt&limit=10&expand[]=createdAt&expand[]=likes&expand[]=downloads&expand[]=pipeline_tag"
+    orgs: [deepseek-ai, mistralai, Qwen, meta-llama, moonshotai, google, nvidia, zai-org, MiniMaxAI, openai, microsoft, allenai]
+    enabled: true
+    max_items: 30
+
+  # Community
+  - {name: hacker_news, kind: community, handler: hn, url: "https://hn.algolia.com/api/v1/search_by_date", enabled: true, max_items: 40, min_points: 80}
+  - {name: r_localllama, kind: community, url: "https://www.reddit.com/r/LocalLLaMA/top/.rss?t=day", enabled: true, max_items: 15}
+  # Disabled: Reddit answers 429 to the second request from a GitHub Actions IP; its papers arrive via HF Daily Papers.
+  - {name: r_machinelearning, kind: community, url: "https://www.reddit.com/r/MachineLearning/top/.rss?t=day", enabled: false, max_items: 10}
+
+  # Cloud (keyword-prefiltered in code; see keywords.yaml)
+  - {name: aws_whats_new, kind: cloud, url: "https://aws.amazon.com/about-aws/whats-new/recent/feed/", enabled: true, max_items: 25, prefilter: cloud}
+  - {name: gcp_ai_blog, kind: cloud, url: "https://cloudblog.withgoogle.com/products/ai-machine-learning/rss/", enabled: true, max_items: 15, prefilter: cloud}
+  - {name: azure_updates, kind: cloud, url: "https://www.microsoft.com/releasecommunications/api/v2/azure/rss", enabled: true, max_items: 25, prefilter: cloud}
+
+  # GitHub releases watchlist (repos in watchlist.yaml)
+  - {name: github_releases, kind: github, handler: github, url: "https://github.com/{repo}/releases.atom", enabled: true, max_items: 20}
+
+  # Grounded search sweep: disabled because no free-tier model has Google Search
+  # grounding for new API users (see README "Known gaps"). Also gated by SEARCH_ENABLED.
+  - {name: search_sweep, kind: search, handler: search, url: "", enabled: false, max_items: 30}
+
+# Engagement normalization: normalized_signal = raw / ref. Sources not listed have no engagement metric.
+signal_ref:
+  hf_daily_papers: 20      # upvotes
+  hf_trending_models: 100  # likes
+  hf_org_new_models: 100   # likes
+  hacker_news: 100         # points

@@ -1,0 +1,69 @@
+# Cloud feed prefilter (case-insensitive substring match on title + summary), applied before any LLM call.
+cloud:
+  - bedrock
+  - sagemaker
+  - agentcore
+  - vertex
+  - gemini
+  - foundry
+  - azure openai
+  - azure ai
+  - generative ai
+  - genai
+  - agent
+  - model
+  - llm
+  - generally available
+  - pricing
+  - deprecat
+  - retire
+# Hacker News title filter (case-insensitive, whole-word regex fragments).
+ai:
+  - ai
+  - llms?
+  - gpt[\w.-]*
+  - openai
+  - anthropic
+  - claude
+  - gemini
+  - deepmind
+  - llama
+  - mistral
+  - qwen
+  - deepseek
+  - kimi
+  - grok
+  - xai
+  - hugging ?face
+  - transformers?
+  - diffusion
+  - neural
+  - machine learning
+  - deep learning
+  - inference
+  - agents?
+  - agentic
+  - rag
+  - embeddings?
+  - fine-?tun\w*
+  - benchmarks?
+  - copilot
+  - chatbots?
+  - language models?
+  - reasoning models?
+  - open-?weights?
+  - mcp
+  - nvidia
+  - gpus?
+  - tpus?
+# HF model ids matching any of these (case-insensitive regex) are skipped: quantized/derived variants.
+hf_model_exclude:
+  - gguf
+  - awq
+  - gptq
+  - (nv)?fp[48]
+  - int[48]
+  - \d+bit
+  - mlx
+  - exl2
+  - bnb

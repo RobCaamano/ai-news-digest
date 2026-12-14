@@ -1,0 +1,75 @@
+name: AI Digest
+
+on:
+  schedule:
+    # GitHub cron is best-effort (runs can be delayed or dropped), so there are two slots;
+    # the second skips itself if the first already produced today's digest.
+    - cron: "7 8 * * *"  # 3:07 EST / 4:07 EDT
+    - cron: "7 11 * * *" # 6:07 EST / 7:07 EDT (backup)
+  workflow_dispatch: # also sent by the phone's 6:00 AM trigger, with if_missing: "true"
+    inputs:
+      if_missing:
+        description: Skip if today's digest already exists
+        type: boolean
+        default: false
+
+concurrency:
+  group: ai-digest
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      ARTIFICIAL_ANALYSIS_API_KEY: ${{ secrets.ARTIFICIAL_ANALYSIS_API_KEY }}
+      # Tunables (caps, thresholds, clustering) live in config/settings.yaml.
+      SEARCH_ENABLED: "false"
+      TRIAGE_MODELS: "gemini-3.5-flash-lite,gemini-3.1-flash-lite"
+      SYNTH_MODELS: "gemini-3.8-flash,gemini-3.6-flash,gemini-3-flash-preview,gemini-3.5-flash-lite"
+      EMBED_MODEL: "gemini-embedding-2"
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Skip if today's digest already exists
+        id: check
+        if: github.event_name == 'schedule' || inputs.if_missing
+        run: |
+          if head -1 out/latest.txt 2>/dev/null | grep -q "$(TZ=America/New_York date +%F)"; then
+            echo "done=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-python@v6
+        if: steps.check.outputs.done != 'true'
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+        if: steps.check.outputs.done != 'true'
+
+      - name: Run digest
+        if: steps.check.outputs.done != 'true'
+        run: python -m digest.main --mode daily
+
+      - name: Commit outputs and state
+        if: steps.check.outputs.done != 'true'
+        run: |
+          git config user.name "ai-digest-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add out/latest.txt out/archive state
+          if git diff --cached --quiet; then
+            echo "Nothing changed"
+            exit 0
+          fi
+          git commit -m "digest: $(TZ=America/New_York date +%F)"
+          # Feedback runs may push to main concurrently; they touch different files, so rebase is clean.
+          for i in 1 2 3; do
+            git pull --rebase --quiet && git push && exit 0
+            sleep $((i * 5))
+          done
+          exit 1

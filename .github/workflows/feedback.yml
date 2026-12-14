@@ -1,0 +1,127 @@
+name: Feedback
+
+# Reader feedback: an issue labelled `feedback` (opened by the phone automation) is processed by Claude Code,
+# then a deterministic gate commits data to main / opens a PR for rule changes. No shared concurrency group:
+# GitHub cancels older pending runs in a group, and the gate merges concurrent data edits safely instead.
+
+on:
+  issues:
+    types: [opened]
+  pull_request:
+    types: [closed]
+  schedule:
+    - cron: "37 14 * * *" # daily sweep for unprocessed feedback, 9:37 EST / 10:37 EDT
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+  id-token: write # the Claude Code action's GitHub App authentication
+
+jobs:
+  find:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      issues: ${{ steps.list.outputs.issues }}
+    steps:
+      - id: list
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUTHOR: ${{ vars.FEEDBACK_AUTHOR }}
+          EVENT: ${{ github.event_name }}
+          ISSUE: ${{ github.event.issue.number }}
+          FROM_READER: ${{ github.event_name == 'issues' && contains(github.event.issue.labels.*.name, 'feedback') && github.event.issue.user.login == vars.FEEDBACK_AUTHOR }}
+        run: |
+          if [ -z "$AUTHOR" ]; then
+            echo "::error::Set the repository variable FEEDBACK_AUTHOR to your GitHub login"
+            exit 1
+          fi
+          if [ "$EVENT" = issues ]; then
+            if [ "$FROM_READER" = true ]; then list="[$ISSUE]"; else list="[]"; fi
+          else
+            # Sweep: open feedback issues from the reader that haven't been processed yet, oldest first.
+            list=$(gh issue list -R "$GITHUB_REPOSITORY" --label feedback --state open --author "$AUTHOR" \
+              --limit 50 --json number,labels \
+              -q '[.[] | select(all(.labels[]; .name != "processed")) | .number] | sort')
+          fi
+          echo "issues=$list" >> "$GITHUB_OUTPUT"
+          echo "To process: $list"
+
+  process:
+    needs: find
+    if: needs.find.outputs.issues != '[]' && needs.find.outputs.issues != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        issue: ${{ fromJSON(needs.find.outputs.issues) }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }} # in a fork, gh would otherwise target the parent repo
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      ISSUE: ${{ matrix.issue }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Claude Code
+        id: claude
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            Read .claude/commands/process-feedback.md and follow it exactly for GitHub issue #${{ matrix.issue }}
+            (wherever it says $ARGUMENTS, use ${{ matrix.issue }}).
+          claude_args: |
+            --max-turns 30
+            --allowedTools "Read,Edit,Write,Grep,Glob,Bash(python -m digest.feedback_resolve *),Bash(python -m digest.tune.replay *),Bash(python -m pytest *),Bash(gh issue view *),Bash(gh issue edit *),Bash(gh issue comment *)"
+            --disallowedTools "WebFetch,WebSearch,Bash(git *),Bash(gh pr *),Bash(gh api *)"
+
+      - name: Gate (commit data, PR rules, revert the rest)
+        env:
+          CLAUDE_OUTCOME: ${{ steps.claude.outcome }}
+        run: |
+          git config user.name "ai-digest-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # The Claude step points origin at its own app token and revokes that token when it ends.
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if [ "$CLAUDE_OUTCOME" = failure ]; then
+            python -m digest.tune.publish --issue "$ISSUE" --failed "the Claude Code step failed (see the Actions log)"
+          else
+            python -m digest.tune.publish --issue "$ISSUE"
+          fi
+
+  on_close:
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'tune/') && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Update feedback entries for the closed PR
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          MERGED: ${{ github.event.pull_request.merged }}
+        run: |
+          git config user.name "ai-digest-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python -m digest.tune.on_close --pr "$PR" --merged "$MERGED"

@@ -1,0 +1,19 @@
+# Pipeline tunables. Environment variables of the same name in UPPER_CASE override these
+# (e.g. CAP_TOP=3). Model chains and API keys stay in the workflow env.
+
+# Clustering (cosine similarity of embeddings)
+cluster_same_story: 0.86   # merge into one story at or above this
+cluster_borderline: 0.84   # between this and same_story: triage decides
+source_silent_days: 3      # flag a source after this many days with no items
+
+# Section caps
+cap_top: 5
+cap_quick: 8
+cap_research: 3
+cap_platform: 5
+
+# Triage and bucketing
+triage_batch: 25
+publish_threshold: 5.0
+hold_low_signal: 0.5       # normalized engagement below this counts as "low" for the developing hold
+llm_pace_s: 4.0            # seconds between LLM calls
